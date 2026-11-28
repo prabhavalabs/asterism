@@ -1153,7 +1153,10 @@ web/src/
   - **Edges & Load Balancing:** crisp isometric/orthogonal connector paths with travelling
     pulses when traffic flows; load-balanced upstreams fan out visibly from the proxy block
     with weight/replica badges; inferred static edges are dashed and muted; database links use
-    a distinct subtle accent hue.
+    a distinct subtle accent hue. Edges never pass under a node: an edge that skips columns
+    runs along a clear height or detours through a row gap and enters the target column by its
+    own lane; edge labels stay inside the gap before their target and are shortened in the
+    middle (full text on hover) when the gap is capped.
   - Clicking any block opens a **slide-over inspector drawer** with live uPlot mini-charts,
     open ports, connected databases/upstreams, recent events, live logs, and (when enabled)
     audited actions.

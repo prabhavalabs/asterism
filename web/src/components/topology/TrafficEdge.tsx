@@ -11,12 +11,14 @@ import { GitForkIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/components/ui/icon";
 import { EdgeKind, EdgeSource } from "@/gen/asterism/v1/asterism_pb";
 import { cn } from "@/lib/utils";
-import { LABEL_TARGET_CLEARANCE, labelCountSuffix } from "./layout";
+import { LABEL_TARGET_CLEARANCE, LANE_START, labelCountSuffix, orthogonalPath } from "./layout";
 import { edgeColorVar } from "./roles";
 
 export interface TrafficEdgeData extends Record<string, unknown> {
   /** Primary label text (strategy for load-balanced edges). */
   label?: string;
+  /** The untruncated label when `label` was shortened to fit its gap. */
+  fullLabel?: string;
   /** Edges merged into this label; shown as `×N` when above 1. */
   labelCount?: number;
   /** Second label line, e.g. `2 replicas`. */
@@ -35,6 +37,10 @@ export interface TrafficEdgeData extends Record<string, unknown> {
   laneOffset?: number;
   /** Vertical segment x relative to the source handle (wins over laneOffset). */
   laneX?: number;
+  /** Detour around nodes in skipped columns: horizontal run height (absolute). */
+  channelY?: number;
+  /** Detour entry lane x, relative to the target handle. */
+  entryLaneX?: number;
   /** Entry point on the target relative to its handle centre. */
   targetOffsetY?: number;
   /** `target`: label ends just before the target, on the final segment. */
@@ -83,17 +89,35 @@ export const TrafficEdge = memo(function TrafficEdge({
       const baseCenter = spansColumns ? sourceX + gap / 2 : (sourceX + targetX) / 2;
       centerX = baseCenter + (data?.laneOffset ?? 0);
     }
-    [edgePath, labelX, labelY] = getSmoothStepPath({
-      sourceX,
-      sourceY,
-      sourcePosition,
-      targetX,
-      targetY: endY,
-      targetPosition,
-      borderRadius: 10,
-      offset: 20,
-      centerX: forward ? centerX : undefined,
-    });
+    if (forward && data?.channelY !== undefined && data.entryLaneX !== undefined) {
+      // Detour: out along the source lane, across a clear row gap, then down
+      // an entry lane just before the target.
+      const laneX = sourceX + (data.laneX ?? LANE_START);
+      const entryX = targetX + data.entryLaneX;
+      edgePath = orthogonalPath([
+        { x: sourceX, y: sourceY },
+        { x: laneX, y: sourceY },
+        { x: laneX, y: data.channelY },
+        { x: entryX, y: data.channelY },
+        { x: entryX, y: endY },
+        { x: targetX, y: endY },
+      ]);
+      centerX = entryX;
+      labelX = entryX;
+      labelY = data.channelY;
+    } else {
+      [edgePath, labelX, labelY] = getSmoothStepPath({
+        sourceX,
+        sourceY,
+        sourcePosition,
+        targetX,
+        targetY: endY,
+        targetPosition,
+        borderRadius: 10,
+        offset: 20,
+        centerX: forward ? centerX : undefined,
+      });
+    }
     if (forward && data?.labelAnchor === "target") {
       labelAtTarget = true;
       labelX = targetX - LABEL_TARGET_CLEARANCE;
@@ -136,10 +160,13 @@ export const TrafficEdge = memo(function TrafficEdge({
         <EdgeLabelRenderer>
           <div
             className={cn(
-              "nodrag nopan pointer-events-none absolute flex flex-col items-center whitespace-nowrap rounded-chip bg-card px-2 py-0.5 text-center shadow-raised",
+              "nodrag nopan absolute flex flex-col items-center whitespace-nowrap rounded-chip bg-card px-2 py-0.5 text-center shadow-raised",
+              // A shortened label takes the pointer so its full text shows on hover.
+              data?.fullLabel ? "pointer-events-auto cursor-default" : "pointer-events-none",
               data?.loadBalanced && "py-1",
             )}
             style={{ transform: labelTransform }}
+            title={data?.fullLabel}
           >
             <span className="flex items-center gap-1 font-mono text-pill leading-[18px] text-foreground tabular-nums">
               {data?.loadBalanced && (
