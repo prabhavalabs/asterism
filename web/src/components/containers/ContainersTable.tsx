@@ -20,6 +20,7 @@ import { ContainerState, type Container, type ContainerPort, type Project } from
 import { formatBytes, formatPct } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { ContainerRowMenu } from "./ContainerActions";
+import { PublicUrlButton } from "./PublicUrlMenu";
 import { LiveMetricText } from "./live";
 import {
   containerName,
@@ -118,8 +119,8 @@ export function ContainersTable({
           <Th className="w-[8.25rem]">Ports</Th>
           <SortHeader label="Uptime" field="uptime" {...sort} className="w-[6.75rem]" defaultDesc />
           <SortHeader label="Restarts" field="restarts" {...sort} className="w-[5.5rem]" align="right" defaultDesc />
-          <Th className="w-[5rem] pr-3 text-right">
-            <span className="sr-only">Insights and actions</span>
+          <Th className="w-[7rem] pr-3 text-right">
+            <span className="sr-only">Public URL, insights and actions</span>
           </Th>
         </tr>
       </thead>
@@ -500,6 +501,7 @@ function ContainerTableRow({
       </td>
       <td className={cn(td, "pr-3")}>
         <span className="flex items-center justify-end gap-1">
+          <PublicUrlButton workloadId={c.id} />
           <InsightIndicator container={c} />
           <ContainerRowMenu container={c} actions={actions} />
         </span>
@@ -606,6 +608,7 @@ function ContainerCard({ container: c, project, actions }: { container: Containe
           <span className="truncate text-body font-medium text-foreground">{c.name}</span>
           <span className="truncate font-mono text-small text-muted-foreground">{shortImage(c)}</span>
         </Link>
+        <PublicUrlButton workloadId={c.id} />
         <InsightIndicator container={c} />
         <ContainerRowMenu container={c} actions={actions} />
       </div>

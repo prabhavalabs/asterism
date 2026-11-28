@@ -46,6 +46,7 @@ import {
 } from "@/components/common";
 import { UPlotChart } from "@/components/charts/UPlotChart";
 import { ContainerActionBar } from "@/components/containers/ContainerActions";
+import { PublicUrlButton } from "@/components/containers/PublicUrlMenu";
 import { CONTAINER_METRICS, seedContainerHistory } from "@/components/containers/history";
 import { LiveMetricText } from "@/components/containers/live";
 import {
@@ -189,7 +190,12 @@ export function ContainerDetailPage() {
             <span className="font-mono text-mono">{c.containerId}</span>
           </span>
         }
-        actions={<ContainerActionBar container={c} actions={actions} />}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <PublicUrlButton workloadId={c.id} variant="button" />
+            <ContainerActionBar container={c} actions={actions} />
+          </div>
+        }
       />
 
       {actionError && (

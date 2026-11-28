@@ -21,6 +21,8 @@ import { ContainerAction, type Container } from "@/gen/asterism/v1/asterism_pb";
 import { cn } from "@/lib/utils";
 import { ACTION_META, ACTION_ORDER, containerName, validActions, type ContainerActionKind } from "./model";
 import type { ContainerActionsApi } from "./useContainerActions";
+import { PublicUrlMenuSection } from "./PublicUrlMenu";
+import { usePublicUrls } from "./publicUrls";
 
 function Spinner({ className }: { className?: string }) {
   return (
@@ -45,15 +47,16 @@ export interface ContainerRowMenuProps {
 }
 
 /**
- * Row overflow menu: the actions valid for the container's state (disabled
- * with the reason when actions are off or the container is protected), then
- * details and logs. The trigger shows a spinner while an action runs.
+ * Row overflow menu: the container's public URLs (from ingress routes), the
+ * actions valid for its state (disabled with the reason when actions are off
+ * or the container is protected), then details and logs. The trigger shows a spinner while an action runs.
  */
 export function ContainerRowMenu({ container: c, actions, className }: ContainerRowMenuProps) {
   const pending = actions.pending[c.id];
   const items = orderedActions(c);
   const blocked = actions.blockedReason(c);
   const name = containerName(c.id);
+  const urls = usePublicUrls(c.id);
 
   return (
     <DropdownMenu modal={false}>
@@ -68,8 +71,9 @@ export function ContainerRowMenu({ container: c, actions, className }: Container
           {pending ? <Spinner /> : <Icon icon={MoreHorizontalIcon} />}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-60">
+      <DropdownMenuContent align="end" className={urls.length > 0 ? "w-72" : "w-60"}>
         <DropdownMenuLabel className="truncate font-mono">{c.name}</DropdownMenuLabel>
+        <PublicUrlMenuSection urls={urls} separator />
         {blocked && (
           <p className="flex gap-2 px-2.5 pb-2 text-small text-muted-foreground text-pretty">
             <Icon icon={InformationCircleIcon} className="mt-0.5 size-3.5 shrink-0 text-text-4" />
