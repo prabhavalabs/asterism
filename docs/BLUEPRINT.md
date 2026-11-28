@@ -1025,7 +1025,7 @@ actionable "daemon not reachable" error.
                           (with 2D Constellation toggle), project tiles, memory allocation, recent events
 /topology                 The same PortalCanvas full width and window height (`?view=constellation`,
                           `?project=<name>` focuses one project; back/forward step between levels)
-/projects                 Categorized project grid with memory & CPU cost breakdown
+/projects                 Categorized projects as a card grid or a table (?view=list) with memory & CPU cost
 /projects/$projectId      Project detail: KPI tiles, then tabs (?view=): architecture map filling the window,
                           services, domains & routing table
 /containers               Docker containers (state/project filters, search, sortable table grouped by

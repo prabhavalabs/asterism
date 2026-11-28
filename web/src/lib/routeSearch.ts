@@ -108,14 +108,20 @@ export function validateContainerDetailSearch(search: Record<string, unknown>): 
 
 // --- /projects --------------------------------------------------------------
 
-/** Project cards (`/projects?category=production&q=shop&order=cpu%20desc&page=2`), paged by ListProjects. */
+export const PROJECTS_VIEWS = ["grid", "list"] as const;
+export type ProjectsView = (typeof PROJECTS_VIEWS)[number];
+
+/**
+ * Projects (`/projects?category=production&q=shop&order=cpu%20desc&page=2&view=list`),
+ * paged by ListProjects, shown as cards or as a table.
+ */
 export const PROJECTS_LIST = {
   defaultOrder: "memory desc",
   defaultPageSize: 12,
   pageSizeOptions: [12, 24, 48],
   orders: orderValues(["name", "category", "memory", "cpu", "workloads", "health"]),
-  filters: { category: { default: "all" } },
-} as const satisfies PagedSearchConfig<"category">;
+  filters: { category: { default: "all" }, view: { default: "grid", values: PROJECTS_VIEWS } },
+} as const satisfies PagedSearchConfig<"category" | "view">;
 
 export function validateProjectsSearch(search: Record<string, unknown>): Record<string, string | number> {
   return validatePagedSearch(search, PROJECTS_LIST);
