@@ -6,6 +6,7 @@ import { Icon } from "@/components/ui/icon";
 import { PortExposure, type Project } from "@/gen/asterism/v1/asterism_pb";
 import { inventoryClient, topologyClient } from "@/lib/rpc";
 import {
+  CardFill,
   DomainChip,
   EmptyState,
   ErrorState,
@@ -41,7 +42,6 @@ import { cn } from "@/lib/utils";
 
 const MAX_KPI_PORTS = 4;
 const MAX_TILE_DOMAINS = 2;
-const RECENT_EVENTS = 6;
 /** Project tiles on the overview; the rest are one click away on /projects. */
 const MAX_TILES = 8;
 
@@ -395,6 +395,7 @@ export function PortalPage() {
           icon={Notification03Icon}
           description="Health signals and lifecycle events"
           className="lg:col-span-5"
+          bodyClassName="flex flex-col"
           flush
           actions={
             <Button variant="ghost" size="sm" asChild>
@@ -410,16 +411,20 @@ export function PortalPage() {
           ) : overview.recentEvents.length === 0 ? (
             <EmptyState size="compact" icon={Notification03Icon} title="All quiet" description="No events recorded recently." />
           ) : (
-            <div className="divide-y divide-divider">
-              {overview.recentEvents.slice(0, RECENT_EVENTS).map((evt) => (
-                <EventRow
-                  key={evt.id}
-                  event={evt}
-                  variant="compact"
-                  onSelectWorkload={setSelectedWorkloadId}
-                />
-              ))}
-            </div>
+            // The feed follows the memory card's height and scrolls, so the
+            // two cards end level whatever the number of projects or events.
+            <CardFill aria-label="Recent activity">
+              <div className="divide-y divide-divider">
+                {overview.recentEvents.map((evt) => (
+                  <EventRow
+                    key={evt.id}
+                    event={evt}
+                    variant="compact"
+                    onSelectWorkload={setSelectedWorkloadId}
+                  />
+                ))}
+              </div>
+            </CardFill>
           )}
         </SectionCard>
       </div>

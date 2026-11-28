@@ -1185,6 +1185,14 @@ web/src/
   `font-variant-numeric: tabular-nums` everywhere values update. No visible text below 12px.
 - **Charts:** 1.5 px lines, vertical gradient fills fading to 0 opacity, subtle dotted gridlines
   (6% opacity), synchronized crosshairs across charts on a page (`uPlot` `cursor.sync`).
+- **Layout: no dead space.** Columns and cards end level, and no card ends in a band of empty
+  space. Stretching a short card to its row only moves the gap inside it, so the layout follows
+  the shape of the content: fixed-shape cards (stat tiles, property grids, charts) may share a
+  row in `CardGrid`; a list whose length comes from data gets the full width (or its own tab)
+  and flows its items inside the card (responsive grid or CSS columns); a feed beside a
+  fixed-shape card wraps its body in `CardFill`, taking its height from the neighbour and
+  scrolling. In development, `lib/layoutAudit.ts` outlines any card that ends with more than
+  48px of empty space and logs it; empty and error states are exempt.
 - **Motion & Accessibility:** 150–250 ms ease-out transitions, full `prefers-reduced-motion`
   support, WCAG AA contrast in both dark and light themes, keyboard navigation across topology
   blocks, and an accessible table view for ports and charts.
