@@ -66,6 +66,13 @@ describe("route search validators", () => {
     expect(validateProjectDetailSearch({ q: "api", order: "memory desc" })).toEqual({ q: "api", order: "memory desc" });
   });
 
+  it("keeps the project detail tab only when it is not the default", () => {
+    expect(validateProjectDetailSearch({ view: "services", q: "api" })).toEqual({ view: "services", q: "api" });
+    expect(validateProjectDetailSearch({ view: "routing" })).toEqual({ view: "routing" });
+    expect(validateProjectDetailSearch({ view: "architecture" })).toEqual({});
+    expect(validateProjectDetailSearch({ view: "logs" })).toEqual({});
+  });
+
   it("accepts only the ingress tab on /ports, each with its own list keys", () => {
     expect(validatePortsSearch({ tab: "ingress" })).toEqual({ tab: "ingress" });
     expect(validatePortsSearch({ tab: "ports" })).toEqual({});

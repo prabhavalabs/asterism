@@ -128,8 +128,21 @@ export const PROJECT_SERVICES_LIST = {
   orders: orderValues(["name", "role", "state", "cpu", "memory", "restarts"]),
 } as const satisfies PagedSearchConfig;
 
-export function validateProjectDetailSearch(search: Record<string, unknown>): Record<string, string | number> {
-  return validatePagedSearch(search, PROJECT_SERVICES_LIST);
+/** Project detail tabs (`/projects/shop?view=routing`); the architecture map is the default. */
+export const PROJECT_VIEWS = ["architecture", "services", "routing"] as const;
+export type ProjectView = (typeof PROJECT_VIEWS)[number];
+export const PROJECT_VIEW_LABELS: Record<ProjectView, string> = {
+  architecture: "Architecture",
+  services: "Services",
+  routing: "Domains & routing",
+};
+
+export type ProjectDetailSearch = { view?: Exclude<ProjectView, "architecture"> } & Record<string, string | number | undefined>;
+
+export function validateProjectDetailSearch(search: Record<string, unknown>): ProjectDetailSearch {
+  const view = oneOf(PROJECT_VIEWS, search.view);
+  const paged = validatePagedSearch(search, PROJECT_SERVICES_LIST);
+  return view && view !== "architecture" ? { view, ...paged } : paged;
 }
 
 // --- /ports -----------------------------------------------------------------

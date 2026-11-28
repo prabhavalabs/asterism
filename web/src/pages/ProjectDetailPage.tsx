@@ -1,8 +1,7 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState, type CSSProperties } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useParams } from "@tanstack/react-router";
+import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import {
-  ArrowRight02Icon,
   CpuIcon,
   CubeIcon,
   FolderRemoveIcon,
@@ -12,15 +11,16 @@ import {
   Route01Icon,
 } from "@hugeicons/core-free-icons";
 import { Icon } from "@/components/ui/icon";
-import { WorkloadRole } from "@/gen/asterism/v1/asterism_pb";
+import { WorkloadRole, type Graph, type IngressRoute, type Workload } from "@/gen/asterism/v1/asterism_pb";
 import { inventoryClient, topologyClient } from "@/lib/rpc";
 import {
-  CardGrid,
   CategoryBadge,
+  ChipScroller,
+  CountChip,
+  DataTableFrame,
   DomainChip,
   EmptyState,
   ErrorState,
-  ListRow,
   LoadingState,
   MeterBar,
   Page,
@@ -35,25 +35,41 @@ import {
   StatusPill,
   Toolbar,
   ToolbarSpacer,
+  dataTableClasses,
   healthStyle,
+  type DataFrameStatus,
   type SortOption,
 } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PortalCanvas, type PortalViewMode } from "@/components/topology/PortalCanvas";
 import { WorkloadInspectorSheet } from "@/components/topology/WorkloadInspectorSheet";
 import { ProjectIconSheet } from "@/components/projects/ProjectIconSheet";
 import { WorkloadRow } from "@/components/portal/WorkloadRow";
+import { useFillViewportHeight } from "@/hooks/use-fill-viewport";
 import { usePagedSearch, usePager } from "@/hooks/use-paged-search";
 import { formatBytes, formatPct, roleLabel } from "@/lib/format";
-import { PROJECT_SERVICES_LIST } from "@/lib/routeSearch";
+import { PROJECT_SERVICES_LIST, PROJECT_VIEWS, PROJECT_VIEW_LABELS, type ProjectDetailSearch, type ProjectView } from "@/lib/routeSearch";
+import { cn } from "@/lib/utils";
 
 const BACK = { to: "/projects", label: "Projects" } as const;
 const noop = () => {};
 
 export function ProjectDetailPage() {
   const { projectId } = useParams({ from: "/projects/$projectId" });
+  const search = useSearch({ from: "/projects/$projectId" }) as ProjectDetailSearch;
+  const navigate = useNavigate();
+  const view: ProjectView = search.view ?? "architecture";
+  const setView = (next: string) => {
+    if (!isProjectView(next) || next === view) return;
+    void navigate({
+      to: ".",
+      search: (prev: ProjectDetailSearch) => ({ ...prev, view: next === "architecture" ? undefined : next }),
+      replace: true,
+    });
+  };
   const [viewMode, setViewMode] = useState<PortalViewMode>("isometric");
   const [selectedWorkloadId, setSelectedWorkloadId] = useState<string | null>(null);
   const [iconSheetOpen, setIconSheetOpen] = useState(false);
@@ -84,7 +100,12 @@ export function ProjectDetailPage() {
   const projectRoutes = useMemo(() => {
     if (!project) return [];
     const ids = new Set(project.workloads.map((w) => w.id));
-    return (graph?.ingressRoutes ?? []).filter((r) => r.upstreams.some((u) => ids.has(u.workloadId)));
+    return (graph?.ingressRoutes ?? [])
+      .filter((r) => r.upstreams.some((u) => ids.has(u.workloadId)))
+      .sort(
+        (a, b) =>
+          (a.hostnames[0] ?? a.id).localeCompare(b.hostnames[0] ?? b.id) || (a.pathPrefix || "/").localeCompare(b.pathPrefix || "/"),
+      );
   }, [graph, project]);
 
   const roleSummary = useMemo(() => {
@@ -126,8 +147,10 @@ export function ProjectDetailPage() {
 
   const domainCount = new Set(projectRoutes.flatMap((r) => r.hostnames)).size;
 
+  // Full width: the architecture map is the page's main content and its
+  // columns need the room (BLUEPRINT §11.1).
   return (
-    <Page>
+    <Page width="full">
       <PageHeader
         back={BACK}
         title={
@@ -177,100 +200,270 @@ export function ProjectDetailPage() {
         />
       </div>
 
+      {/* One full-width view at a time: the architecture map gets the whole
+          window, and the services and routes lists never sit beside each
+          other, so neither ends in a band of empty space. */}
+      <Tabs value={view} onValueChange={setView} className="gap-3">
+        <ChipScroller>
+          <TabsList variant="line" className="w-max" aria-label="Project views">
+            {PROJECT_VIEWS.map((v) => (
+              <TabsTrigger key={v} value={v}>
+                {PROJECT_VIEW_LABELS[v]}
+                {v === "services" && <CountChip>{project.workloads.length}</CountChip>}
+                {v === "routing" && graph && <CountChip>{projectRoutes.length}</CountChip>}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </ChipScroller>
+
+        <TabsContent value="architecture">
+          <ArchitectureView
+            project={project.id}
+            graph={graph}
+            graphStatus={graphQuery}
+            viewMode={viewMode}
+            onViewModeChange={setViewMode}
+            selectedWorkloadId={selectedWorkloadId}
+            onSelectWorkload={setSelectedWorkloadId}
+          />
+        </TabsContent>
+
+        <TabsContent value="services">
+          <ServicesCard projectId={project.id} total={project.workloads.length} onSelect={setSelectedWorkloadId} />
+        </TabsContent>
+
+        <TabsContent value="routing">
+          <RoutingCard
+            routes={projectRoutes}
+            domainCount={domainCount}
+            workloads={project.workloads}
+            status={graphQuery}
+            onSelectWorkload={setSelectedWorkloadId}
+          />
+        </TabsContent>
+      </Tabs>
+
+      <WorkloadInspectorSheet workloadId={selectedWorkloadId} onClose={() => setSelectedWorkloadId(null)} />
+      {canEditIcon && <ProjectIconSheet project={project} open={iconSheetOpen} onOpenChange={setIconSheetOpen} />}
+    </Page>
+  );
+}
+
+function isProjectView(value: string): value is ProjectView {
+  return (PROJECT_VIEWS as readonly string[]).includes(value);
+}
+
+interface QueryStatus {
+  isError: boolean;
+  isFetching: boolean;
+  error: unknown;
+  refetch: () => unknown;
+}
+
+interface ArchitectureViewProps {
+  project: string;
+  graph: Graph | undefined;
+  graphStatus: QueryStatus;
+  viewMode: PortalViewMode;
+  onViewModeChange: (mode: PortalViewMode) => void;
+  selectedWorkloadId: string | null;
+  onSelectWorkload: (id: string | null) => void;
+}
+
+/**
+ * The project's component map, as tall as the room left in the window under
+ * the header and tabs (never under 560px), so the whole diagram is in view
+ * without scrolling and fits at a readable zoom.
+ */
+function ArchitectureView({ project, graph, graphStatus, viewMode, onViewModeChange, selectedWorkloadId, onSelectWorkload }: ArchitectureViewProps) {
+  const frameRef = useRef<HTMLDivElement>(null);
+  const height = useFillViewportHeight(frameRef, { min: 560, bottomGap: 24 });
+  const style = { "--canvas-h": `${height}px` } as CSSProperties;
+
+  return (
+    <div ref={frameRef} style={style}>
       {graph ? (
         <PortalCanvas
           graph={graph}
           allProjects={graph.projects}
-          focusedProjectId={project.id}
+          focusedProjectId={project}
           onFocusProject={noop}
           viewMode={viewMode}
-          onViewModeChange={setViewMode}
+          onViewModeChange={onViewModeChange}
           category="all"
           selectedWorkloadId={selectedWorkloadId ?? undefined}
-          onSelectWorkload={setSelectedWorkloadId}
+          onSelectWorkload={onSelectWorkload}
           lockToProject
-          heightClassName="h-[580px]"
+          // One project's map is small: fit all of it, down to 60% zoom,
+          // rather than clipping the shared services on the right.
+          fitMinZoom={0.6}
+          heightClassName="h-(--canvas-h)"
         />
       ) : (
-        <Card className="h-[580px] justify-center">
-          {graphQuery.isError ? (
+        <Card className="h-(--canvas-h) min-h-[560px] justify-center">
+          {graphStatus.isError ? (
             <ErrorState
               title="Couldn't load the topology"
-              error={graphQuery.error}
-              onRetry={() => void graphQuery.refetch()}
-              retrying={graphQuery.isFetching}
+              error={graphStatus.error}
+              onRetry={() => void graphStatus.refetch()}
+              retrying={graphStatus.isFetching}
             />
           ) : (
             <LoadingState label="Mapping services and connections…" />
           )}
         </Card>
       )}
+    </div>
+  );
+}
 
-      <CardGrid split="7:5">
-        <ServicesCard projectId={project.id} total={project.workloads.length} onSelect={setSelectedWorkloadId} />
+const th = dataTableClasses.th;
+const td = dataTableClasses.td;
 
-        <SectionCard
-          title="Domains and routing"
-          icon={Route01Icon}
-          description="Public hostnames proxied into this project"
-          bodyClassName="flex flex-col"
-          flush
-        >
-          {projectRoutes.length === 0 ? (
-            <EmptyState
-              className="flex-1"
-              size="compact"
-              icon={Globe02Icon}
-              title="No public routes"
-              description="No reverse proxy forwards traffic to this project."
-            />
-          ) : (
-            <div className="divide-y divide-divider">
-              {projectRoutes.map((r) => (
-                <div key={r.id} className="flex flex-col gap-2.5 px-4 py-3.5">
-                  <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                    {r.hostnames.map((h) => (
-                      <DomainChip key={h} domain={h} tls={r.tls} />
-                    ))}
-                    <Badge variant="outline">
-                      <ProxyKindLabel kind={r.proxyKind} />
-                    </Badge>
-                  </div>
-                  <div className="flex flex-col gap-1">
-                    {r.upstreams.map((u, i) => (
-                      <ListRow
-                        key={`${u.address}-${i}`}
-                        className="min-h-9 rounded-tile bg-surface-subtle px-3 py-1"
-                        leading={<Icon icon={ArrowRight02Icon} className="size-4 text-text-4" />}
-                        trailing={
-                          <>
-                            {u.weight > 1 && (
-                              <Badge variant="secondary" mono>
-                                w{u.weight}
-                              </Badge>
-                            )}
-                            <StatusPill tone={u.healthy ? "healthy" : "critical"}>{u.healthy ? "Up" : "Down"}</StatusPill>
-                          </>
-                        }
-                      >
-                        <span className="min-w-0 flex-1 truncate font-mono text-mono text-foreground">{u.address}</span>
-                      </ListRow>
-                    ))}
-                  </div>
-                  <p className="font-mono text-small text-muted-foreground">
-                    :{r.listenPort}
-                    {r.pathPrefix && r.pathPrefix !== "/" ? ` · ${r.pathPrefix}` : ""} · {r.strategy}
-                  </p>
-                </div>
-              ))}
-            </div>
+interface RoutingCardProps {
+  routes: readonly IngressRoute[];
+  domainCount: number;
+  workloads: readonly Workload[];
+  status: DataFrameStatus;
+  onSelectWorkload: (id: string) => void;
+}
+
+/**
+ * Every public route into the project as one full-width table row: domain
+ * and path, the service and address it reaches, the proxy, listen port,
+ * balancing strategy and upstream health.
+ */
+function RoutingCard({ routes, domainCount, workloads, status, onSelectWorkload }: RoutingCardProps) {
+  const byId = useMemo(() => new Map(workloads.map((w) => [w.id, w])), [workloads]);
+  return (
+    <SectionCard
+      title="Domains and routing"
+      icon={Route01Icon}
+      description={
+        <span className="tabular-nums">
+          {domainCount} {domainCount === 1 ? "hostname" : "hostnames"} · {routes.length} {routes.length === 1 ? "route" : "routes"} proxied into this project
+        </span>
+      }
+      flush
+    >
+      <DataTableFrame
+        status={status}
+        isEmpty={routes.length === 0}
+        empty={
+          <EmptyState
+            size="compact"
+            icon={Globe02Icon}
+            title="No public routes"
+            description="No reverse proxy forwards traffic to this project."
+          />
+        }
+        minWidthClassName="min-w-[960px]"
+        tableClassName="whitespace-nowrap"
+        aria-label="Domains and routing"
+      >
+        <thead className={dataTableClasses.thead}>
+          <tr>
+            <th scope="col" className={cn(th, "pl-4")}>Domain</th>
+            <th scope="col" className={cn(th, "w-[22%]")}>Service</th>
+            <th scope="col" className={cn(th, "w-44")}>Upstream</th>
+            <th scope="col" className={cn(th, "w-28")}>Proxy</th>
+            <th scope="col" className={cn(th, "w-20")}>Listen</th>
+            <th scope="col" className={cn(th, "w-24")}>Strategy</th>
+            <th scope="col" className={cn(th, "w-24 pr-4 text-right")}>Health</th>
+          </tr>
+        </thead>
+        <tbody>
+          {routes.map((r) => (
+            <RouteRow key={r.id} route={r} byId={byId} onSelectWorkload={onSelectWorkload} />
+          ))}
+        </tbody>
+      </DataTableFrame>
+    </SectionCard>
+  );
+}
+
+function RouteRow({
+  route: r,
+  byId,
+  onSelectWorkload,
+}: {
+  route: IngressRoute;
+  byId: ReadonlyMap<string, Workload>;
+  onSelectWorkload: (id: string) => void;
+}) {
+  const [primary, ...aliases] = r.hostnames;
+  const path = r.pathPrefix && r.pathPrefix !== "/" ? r.pathPrefix : "";
+  const healthy = r.upstreams.filter((u) => u.healthy).length;
+  const tone = r.upstreams.length === 0 ? "neutral" : healthy === r.upstreams.length ? "healthy" : healthy === 0 ? "critical" : "warning";
+  return (
+    <tr className={dataTableClasses.tr}>
+      <td className={cn(td, "max-w-0 py-2 pl-4")}>
+        <span className="flex min-w-0 items-center gap-2">
+          <DomainChip domain={primary || r.id} tls={r.tls} className="max-w-[22rem]" />
+          {path && (
+            <span className="truncate font-mono text-mono text-muted-foreground" title={path}>
+              {path}
+            </span>
           )}
-        </SectionCard>
-      </CardGrid>
-
-      <WorkloadInspectorSheet workloadId={selectedWorkloadId} onClose={() => setSelectedWorkloadId(null)} />
-      {canEditIcon && <ProjectIconSheet project={project} open={iconSheetOpen} onOpenChange={setIconSheetOpen} />}
-    </Page>
+          {aliases.length > 0 && (
+            <span className="shrink-0 text-small text-muted-foreground tabular-nums" title={aliases.join(", ")}>
+              +{aliases.length} {aliases.length === 1 ? "alias" : "aliases"}
+            </span>
+          )}
+        </span>
+      </td>
+      <td className={cn(td, "max-w-0 py-2")}>
+        <span className="flex flex-col items-start gap-1">
+          {r.upstreams.map((u, i) => {
+            const w = byId.get(u.workloadId);
+            return w ? (
+              <button
+                key={`${u.address}-${i}`}
+                type="button"
+                onClick={() => onSelectWorkload(w.id)}
+                className="max-w-full truncate rounded-sm text-left text-foreground outline-none hover:underline focus-visible:ring-1 focus-visible:ring-ring"
+                title={`Inspect ${w.name}`}
+              >
+                {w.name}
+              </button>
+            ) : (
+              <span key={`${u.address}-${i}`} className="text-text-4">
+                Outside this project
+              </span>
+            );
+          })}
+        </span>
+      </td>
+      <td className={cn(td, "max-w-0 py-2")}>
+        <span className="flex flex-col gap-1">
+          {r.upstreams.map((u, i) => (
+            <span key={`${u.address}-${i}`} className="flex min-w-0 items-center gap-1.5">
+              <span className="truncate font-mono text-mono text-text-2 tabular-nums" title={u.address}>
+                {u.address}
+              </span>
+              {u.weight > 1 && (
+                <Badge variant="secondary" mono>
+                  w{u.weight}
+                </Badge>
+              )}
+              {u.backup && <Badge variant="outline">Backup</Badge>}
+            </span>
+          ))}
+        </span>
+      </td>
+      <td className={cn(td, "text-text-2")}>
+        <ProxyKindLabel kind={r.proxyKind} />
+      </td>
+      <td className={cn(td, "font-mono text-mono text-text-2 tabular-nums")}>:{r.listenPort}</td>
+      <td className={cn(td, "font-mono text-mono text-text-2")}>{r.strategy || "—"}</td>
+      <td className={cn(td, "pr-4 text-right")}>
+        <StatusPill tone={tone}>
+          <span className="tabular-nums">
+            {healthy}/{r.upstreams.length} up
+          </span>
+        </StatusPill>
+      </td>
+    </tr>
   );
 }
 
