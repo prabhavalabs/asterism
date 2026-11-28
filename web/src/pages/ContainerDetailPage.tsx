@@ -36,8 +36,6 @@ import {
   PaginatedScrollArea,
   PortChip,
   ProjectIcon,
-  CardGrid,
-  CardStack,
   SectionCard,
   StatCard,
   StatusDot,
@@ -48,6 +46,7 @@ import {
 } from "@/components/common";
 import { UPlotChart } from "@/components/charts/UPlotChart";
 import { ContainerActionBar } from "@/components/containers/ContainerActions";
+import { PublicUrlButton } from "@/components/containers/PublicUrlMenu";
 import { CONTAINER_METRICS, seedContainerHistory } from "@/components/containers/history";
 import { LiveMetricText } from "@/components/containers/live";
 import {
@@ -191,7 +190,12 @@ export function ContainerDetailPage() {
             <span className="font-mono text-mono">{c.containerId}</span>
           </span>
         }
-        actions={<ContainerActionBar container={c} actions={actions} />}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <PublicUrlButton workloadId={c.id} variant="button" />
+            <ContainerActionBar container={c} actions={actions} />
+          </div>
+        }
       />
 
       {actionError && (
@@ -329,46 +333,46 @@ export function ContainerDetailPage() {
           <SectionCard title="Facts" icon={ContainerIcon}>
             <FactsGrid container={c} />
           </SectionCard>
-          <CardGrid>
-            <SectionCard title="Ports" icon={PlugSocketIcon} description={`${c.ports.filter((p) => p.published).length} published · ${c.ports.filter((p) => !p.published).length} exposed only`} flush>
-              {c.ports.length === 0 ? (
-                <EmptyState size="compact" icon={PlugSocketIcon} title="No ports" description="The image exposes no ports and none are published." />
-              ) : (
-                <ul className="divide-y divide-divider">
-                  {c.ports.map((p) => (
-                    <ListRow
-                      key={portText(p)}
-                      leading={<PortChip port={p.containerPort} hostPort={p.hostPort} exposure={p.exposure} protocol={p.proto} />}
-                      trailing={<span className="text-small text-muted-foreground">{p.published ? "Published" : "Exposed only"}</span>}
-                    >
-                      <span className="min-w-0 flex-1 truncate font-mono text-mono text-text-2 tabular-nums">{portText(p)}</span>
-                    </ListRow>
-                  ))}
-                </ul>
-              )}
-            </SectionCard>
-            <SectionCard title="Networks" icon={NetworkIcon} description={c.networkMode ? `mode ${c.networkMode}` : undefined} flush>
-              {c.networks.length === 0 ? (
-                <EmptyState size="compact" icon={NetworkIcon} title="No networks" />
-              ) : (
-                <ul className="divide-y divide-divider">
-                  {c.networks.map((n) => (
-                    <ListRow
-                      key={n.name}
-                      title={<span className="font-mono text-mono">{n.name}</span>}
-                      description={n.aliases.length > 0 ? `aliases ${n.aliases.join(", ")}` : undefined}
-                      trailing={
-                        <span className="font-mono text-small text-muted-foreground tabular-nums">
-                          {n.ipAddress || "—"}
-                          {n.gateway ? ` via ${n.gateway}` : ""}
-                        </span>
-                      }
-                    />
-                  ))}
-                </ul>
-              )}
-            </SectionCard>
-          </CardGrid>
+          {/* Ports and networks are lists of any length: full width each, so
+              neither leaves a gap beside the other. */}
+          <SectionCard title="Ports" icon={PlugSocketIcon} description={`${c.ports.filter((p) => p.published).length} published · ${c.ports.filter((p) => !p.published).length} exposed only`} flush>
+            {c.ports.length === 0 ? (
+              <EmptyState size="compact" icon={PlugSocketIcon} title="No ports" description="The image exposes no ports and none are published." />
+            ) : (
+              <ul className="divide-y divide-divider">
+                {c.ports.map((p) => (
+                  <ListRow
+                    key={portText(p)}
+                    leading={<PortChip port={p.containerPort} hostPort={p.hostPort} exposure={p.exposure} protocol={p.proto} />}
+                    trailing={<span className="text-small text-muted-foreground">{p.published ? "Published" : "Exposed only"}</span>}
+                  >
+                    <span className="min-w-0 flex-1 truncate font-mono text-mono text-text-2 tabular-nums">{portText(p)}</span>
+                  </ListRow>
+                ))}
+              </ul>
+            )}
+          </SectionCard>
+          <SectionCard title="Networks" icon={NetworkIcon} description={c.networkMode ? `mode ${c.networkMode}` : undefined} flush>
+            {c.networks.length === 0 ? (
+              <EmptyState size="compact" icon={NetworkIcon} title="No networks" />
+            ) : (
+              <ul className="divide-y divide-divider">
+                {c.networks.map((n) => (
+                  <ListRow
+                    key={n.name}
+                    title={<span className="font-mono text-mono">{n.name}</span>}
+                    description={n.aliases.length > 0 ? `aliases ${n.aliases.join(", ")}` : undefined}
+                    trailing={
+                      <span className="font-mono text-small text-muted-foreground tabular-nums">
+                        {n.ipAddress || "—"}
+                        {n.gateway ? ` via ${n.gateway}` : ""}
+                      </span>
+                    }
+                  />
+                ))}
+              </ul>
+            )}
+          </SectionCard>
           <SectionCard title="Mounts" icon={Folder02Icon} description={`${c.mounts.length} mounts · contents are never read`} flush>
             {socketMounts.length > 0 && (
               <p className="flex items-start gap-2 border-b border-divider bg-status-warning-surface px-4 py-2.5 text-control text-foreground">
@@ -409,68 +413,64 @@ export function ContainerDetailPage() {
         </TabsContent>
 
         <TabsContent value="config" className="flex flex-col gap-3">
-          {/* Healthcheck, command and environment stack on the left; the labels
-              list fills the right column to the same height and scrolls. */}
-          <CardGrid>
-            <CardStack>
-              <HealthcheckCard container={c} />
-              <SectionCard title="Command" icon={FileScriptIcon} description="Secret-looking arguments are redacted">
-                <div className="flex flex-col gap-3">
-                  <CommandBlock label="Entrypoint" args={c.entrypoint} />
-                  <CommandBlock label="Command" args={c.command} />
-                </div>
-              </SectionCard>
-              <SectionCard title="Environment" icon={ViewOffSlashIcon} description="Names only; values are never collected">
-                {c.envKeys.length === 0 ? (
-                  <p className="text-control text-muted-foreground">No environment variables.</p>
-                ) : (
-                  <ul className="flex flex-wrap gap-1.5">
-                    {c.envKeys.map((k) => (
-                      <li key={k}>
-                        <Badge variant="secondary" mono>
-                          {k}
-                        </Badge>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </SectionCard>
-            </CardStack>
-            <SectionCard
-              title="Labels"
-              icon={Tag01Icon}
-              description={
-                c.redactedLabelCount > 0
-                  ? `${Object.keys(c.labels).length} shown · ${c.redactedLabelCount} hidden because they look secret`
-                  : `${Object.keys(c.labels).length} labels`
-              }
-              bodyClassName="relative flex flex-col lg:min-h-64"
-              flush
-            >
-              {Object.keys(c.labels).length === 0 ? (
-                <EmptyState size="compact" icon={Tag01Icon} title="No labels" className="flex-1" />
-              ) : (
-                <ScrollArea
-                  className="lg:absolute lg:inset-0"
-                  viewportClassName="max-h-[420px] lg:max-h-none"
-                  viewportProps={{ tabIndex: 0, "aria-label": "Labels" }}
-                >
-                  <dl className="divide-y divide-divider">
-                    {Object.entries(c.labels)
-                      .sort(([a], [b]) => a.localeCompare(b))
-                      .map(([k, v]) => (
-                        <div key={k} className="flex min-h-10 flex-col justify-center gap-0.5 px-4 py-1.5">
-                          <dt className="truncate font-mono text-small text-muted-foreground" title={k}>
-                            {k}
-                          </dt>
-                          <dd className="font-mono text-mono break-all text-foreground">{v || "—"}</dd>
-                        </div>
-                      ))}
-                  </dl>
-                </ScrollArea>
-              )}
-            </SectionCard>
-          </CardGrid>
+          {/* Every card is full width and flows its items inside (fact rows,
+              side-by-side command blocks, wrapping chips, label columns), so
+              none of them ends in a gap beside a taller neighbour. */}
+          <HealthcheckCard container={c} />
+          <SectionCard title="Command" icon={FileScriptIcon} description="Secret-looking arguments are redacted">
+            <div className="grid gap-3 lg:grid-cols-2">
+              <CommandBlock label="Entrypoint" args={c.entrypoint} />
+              <CommandBlock label="Command" args={c.command} />
+            </div>
+          </SectionCard>
+          <SectionCard
+            title="Environment"
+            icon={ViewOffSlashIcon}
+            description={`${c.envKeys.length} ${c.envKeys.length === 1 ? "variable" : "variables"} · names only; values are never collected`}
+          >
+            {c.envKeys.length === 0 ? (
+              <p className="text-control text-muted-foreground">No environment variables.</p>
+            ) : (
+              <ul className="flex flex-wrap gap-1.5">
+                {c.envKeys.map((k) => (
+                  <li key={k}>
+                    <Badge variant="secondary" mono>
+                      {k}
+                    </Badge>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </SectionCard>
+          <SectionCard
+            title="Labels"
+            icon={Tag01Icon}
+            description={
+              c.redactedLabelCount > 0
+                ? `${Object.keys(c.labels).length} shown · ${c.redactedLabelCount} hidden because they look secret`
+                : `${Object.keys(c.labels).length} labels`
+            }
+            flush
+          >
+            {Object.keys(c.labels).length === 0 ? (
+              <EmptyState size="compact" icon={Tag01Icon} title="No labels" />
+            ) : (
+              // Column flow balances the label list across 1-3 columns, so
+              // the columns end within one row of each other.
+              <dl className="gap-0 px-4 py-1 md:columns-2 md:gap-8 xl:columns-3">
+                {Object.entries(c.labels)
+                  .sort(([a], [b]) => a.localeCompare(b))
+                  .map(([k, v]) => (
+                    <div key={k} className="flex min-h-10 break-inside-avoid flex-col justify-center gap-0.5 border-b border-divider py-1.5">
+                      <dt className="truncate font-mono text-small text-muted-foreground" title={k}>
+                        {k}
+                      </dt>
+                      <dd className="font-mono text-mono break-all text-foreground">{v || "—"}</dd>
+                    </div>
+                  ))}
+              </dl>
+            )}
+          </SectionCard>
           <SectionCard title="Resources and security" icon={Settings02Icon}>
             <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 lg:grid-cols-6">
               <Fact label="Memory limit">{memLimit > 0 ? formatBytes(memLimit) : "unlimited"}</Fact>
@@ -610,7 +610,7 @@ function HealthcheckCard({ container: c }: { container: Container }) {
       ) : (
         <div className="flex flex-col gap-3">
           <CommandBlock label="Test" args={hc.test} />
-          <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3">
+          <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 lg:grid-cols-6">
             <Fact label="Interval">{hc.intervalSeconds ? `${hc.intervalSeconds}s` : "—"}</Fact>
             <Fact label="Timeout">{hc.timeoutSeconds ? `${hc.timeoutSeconds}s` : "—"}</Fact>
             <Fact label="Retries">{hc.retries || "—"}</Fact>

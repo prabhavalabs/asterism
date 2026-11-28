@@ -511,10 +511,39 @@ function isForward(e: Pick<RoutableEdge, "sourceId" | "targetId">, rank: Readonl
   return (rank.get(e.targetId) ?? 0) > (rank.get(e.sourceId) ?? 0);
 }
 
+/** Column span of a forward edge: 1 for neighbouring columns. */
+function columnSpan(e: Pick<RoutableEdge, "sourceId" | "targetId">, rank: ReadonlyMap<string, number>): number {
+  return (rank.get(e.targetId) ?? 0) - (rank.get(e.sourceId) ?? 0);
+}
+
 /**
- * Width of each column gap: room for one vertical lane per edge leaving the
- * column, then the widest target-end label of the next column, never below
- * `minGap`.
+ * Vertical lanes per column gap (index c = the gap after column c): one per
+ * forward edge leaving column c, plus one entry lane per edge that skips
+ * columns and ends in column c + 1 (used when it has to detour around the
+ * nodes in between, see `detourSpanningEdges`).
+ */
+export function columnLaneCounts(edges: readonly RoutableEdge[], rank: ReadonlyMap<string, number>): number[] {
+  const colCount = Math.max(0, ...Array.from(rank.values()).map((r) => r + 1));
+  const lanes = new Array<number>(Math.max(0, colCount - 1)).fill(0);
+  for (const e of edges) {
+    if (!isForward(e, rank)) continue;
+    const c = rank.get(e.sourceId) ?? 0;
+    if (c < lanes.length) lanes[c] += 1;
+    const entry = (rank.get(e.targetId) ?? 0) - 1;
+    if (columnSpan(e, rank) > 1 && entry < lanes.length) lanes[entry] += 1;
+  }
+  return lanes;
+}
+
+/** Horizontal space the lanes take at the start of a gap. */
+function laneSpan(lanes: number): number {
+  return LANE_START + Math.max(0, lanes - 1) * LANE_SPACING;
+}
+
+/**
+ * Width of each column gap: room for its vertical lanes, then the widest
+ * target-end label of the next column, between `minGap` and `maxGap`.
+ * Labels wider than the capped gap are shortened by `fitLabelTitle`.
  */
 export function workloadColumnGaps(
   edges: readonly RoutableEdge[],
@@ -522,14 +551,9 @@ export function workloadColumnGaps(
   minGap = WORKLOAD_COL_GAP,
   maxGap = MAX_WORKLOAD_COL_GAP,
 ): number[] {
-  const colCount = Math.max(0, ...Array.from(rank.values()).map((r) => r + 1));
   const forward = edges.filter((e) => isForward(e, rank));
-  const lanes = new Array<number>(Math.max(0, colCount - 1)).fill(0);
-  const labels = new Array<number>(Math.max(0, colCount - 1)).fill(0);
-  for (const e of forward) {
-    const c = rank.get(e.sourceId) ?? 0;
-    if (c < lanes.length) lanes[c] += 1;
-  }
+  const lanes = columnLaneCounts(edges, rank);
+  const labels = new Array<number>(lanes.length).fill(0);
   for (const g of groupTargetLabels(forward)) {
     const c = (rank.get(g.targetId) ?? 0) - 1;
     if (c >= 0 && c < labels.length && g.text.title) {
@@ -537,15 +561,57 @@ export function workloadColumnGaps(
     }
   }
   return lanes.map((n, c) => {
-    const laneSpan = LANE_START + Math.max(0, n - 1) * LANE_SPACING;
-    const needed = labels[c] > 0 ? laneSpan + LANE_LABEL_CLEARANCE + labels[c] + LABEL_TARGET_CLEARANCE : laneSpan;
+    const span = laneSpan(n);
+    const needed = labels[c] > 0 ? span + LANE_LABEL_CLEARANCE + labels[c] + LABEL_TARGET_CLEARANCE : span;
     return Math.min(maxGap, Math.max(minGap, Math.ceil(needed)));
   });
+}
+
+/**
+ * Width a target-end label may take in a gap without reaching back over
+ * the gap's lanes or the previous column's nodes.
+ */
+export function labelRoom(gap: number, lanes: number): number {
+  return Math.max(0, Math.floor(gap - laneSpan(lanes) - LANE_LABEL_CLEARANCE - LABEL_TARGET_CLEARANCE));
+}
+
+/** Labels are never cut below this many characters of the host part. */
+const MIN_LABEL_HEAD_CHARS = 6;
+
+/**
+ * Label title shortened to fit `maxWidth`: the trailing `:port` (or other
+ * last word) is kept and the middle of the rest becomes `…`, so a domain
+ * keeps its first label and its suffix (`admin.lanka…bhavalabs.com :18174`).
+ * Returns the title unchanged when it fits.
+ */
+export function fitLabelTitle(text: EdgeLabelText, count: number, maxWidth: number): string {
+  if (estimateLabelWidth(text, count) <= maxWidth) return text.title;
+  const suffix = labelCountSuffix(count);
+  const fixed = LABEL_PADDING_X + (text.loadBalanced ? LABEL_ICON_PX : 0) + (suffix ? (suffix.length + 1) * MONO_CHAR_PX : 0);
+  const budget = Math.max(MIN_LABEL_HEAD_CHARS + 1, Math.floor((maxWidth - fixed) / MONO_CHAR_PX));
+  const title = text.title;
+  if (title.length <= budget) return title;
+
+  const space = title.lastIndexOf(" ");
+  const tail = space > 0 && title.length - space <= 8 ? title.slice(space) : "";
+  const head = tail ? title.slice(0, space) : title;
+  const keep = Math.max(MIN_LABEL_HEAD_CHARS, budget - tail.length - 1);
+  if (head.length <= keep) return `${head}${tail}`;
+  const front = Math.ceil(keep / 2);
+  const back = keep - front;
+  return `${head.slice(0, front)}…${back > 0 ? head.slice(-back) : ""}${tail}`;
 }
 
 export interface EdgeRoute {
   /** Vertical segment x, relative to the source handle. Forward edges only. */
   laneX?: number;
+  /**
+   * Detour for an edge that skips columns and would otherwise cross the
+   * nodes in between: a horizontal run at `channelY` (absolute), then a
+   * vertical entry lane at `entryLaneX` (relative to the target handle).
+   */
+  channelY?: number;
+  entryLaneX?: number;
   /** Where the edge meets the target, relative to the target handle centre. */
   targetOffsetY: number;
   /** Only one edge per label group draws the label. */
@@ -618,6 +684,134 @@ export function routeWorkloadEdges(
     });
   }
   return out;
+}
+
+export interface NodeBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** Clearance kept between a detouring edge and the nodes it passes. */
+const DETOUR_MARGIN = 10;
+
+function blocks(box: NodeBox, y: number): boolean {
+  return y > box.y - DETOUR_MARGIN && y < box.y + box.height + DETOUR_MARGIN;
+}
+
+/**
+ * Edges that skip columns run horizontally at their target's height across
+ * the columns in between. When a node there sits on that line, the edge is
+ * rerouted so it never passes under a node:
+ * - along its source's height and down an entry lane before the target, when
+ *   that height is clear;
+ * - otherwise through the nearest clear row gap (or above / below the
+ *   columns), entering the target column by its own lane.
+ * Entry lanes sit after the lanes of the edges leaving the gap's column.
+ */
+export function detourSpanningEdges(
+  edges: readonly RoutableEdge[],
+  rank: ReadonlyMap<string, number>,
+  routes: Map<string, EdgeRoute>,
+  handle: (id: string, side: "in" | "out") => Point,
+  box: (id: string) => NodeBox | undefined,
+): void {
+  const columns = new Map<number, NodeBox[]>();
+  for (const [id, c] of rank) {
+    const b = box(id);
+    if (!b) continue;
+    const list = columns.get(c) ?? [];
+    list.push(b);
+    columns.set(c, list);
+  }
+  const ownLanes = new Map<number, number>();
+  for (const e of edges) {
+    if (!isForward(e, rank)) continue;
+    const c = rank.get(e.sourceId) ?? 0;
+    ownLanes.set(c, (ownLanes.get(c) ?? 0) + 1);
+  }
+  const entryUsed = new Map<number, number>();
+
+  const spanning = edges
+    .filter((e) => isForward(e, rank) && columnSpan(e, rank) > 1)
+    .sort((a, b) => handle(a.targetId, "in").y - handle(b.targetId, "in").y || a.id.localeCompare(b.id));
+  for (const e of spanning) {
+    const route = routes.get(e.id);
+    if (!route) continue;
+    const cs = rank.get(e.sourceId) ?? 0;
+    const ct = rank.get(e.targetId) ?? 0;
+    const between: NodeBox[] = [];
+    for (let c = cs + 1; c < ct; c++) between.push(...(columns.get(c) ?? []));
+    const s = handle(e.sourceId, "out");
+    const t = handle(e.targetId, "in");
+    const ty = t.y + route.targetOffsetY;
+    if (!between.some((b) => blocks(b, ty))) continue;
+
+    const gap = ct - 1;
+    const index = (ownLanes.get(gap) ?? 0) + (entryUsed.get(gap) ?? 0);
+    entryUsed.set(gap, (entryUsed.get(gap) ?? 0) + 1);
+    const gapStart = Math.max(...(columns.get(gap) ?? [{ x: s.x, width: 0 } as NodeBox]).map((b) => b.x + b.width));
+    const entryX = gapStart + LANE_START + index * LANE_SPACING;
+
+    if (!between.some((b) => blocks(b, s.y))) {
+      // Straight out of the source, down the entry lane.
+      route.laneX = entryX - s.x;
+      continue;
+    }
+    route.channelY = clearChannel(between, s.y, ty);
+    route.entryLaneX = entryX - t.x;
+  }
+}
+
+/** Clear height nearest to both ends: a row gap between nodes, or above or below them all. */
+function clearChannel(boxes: readonly NodeBox[], sy: number, ty: number): number {
+  const spans = boxes
+    .map((b) => [b.y - DETOUR_MARGIN, b.y + b.height + DETOUR_MARGIN] as const)
+    .sort((a, b) => a[0] - b[0]);
+  const merged: [number, number][] = [];
+  for (const [top, bottom] of spans) {
+    const last = merged[merged.length - 1];
+    if (last && top <= last[1]) last[1] = Math.max(last[1], bottom);
+    else merged.push([top, bottom]);
+  }
+  const candidates = [merged[0][0] - DETOUR_MARGIN, merged[merged.length - 1][1] + DETOUR_MARGIN];
+  for (let i = 1; i < merged.length; i++) candidates.push((merged[i - 1][1] + merged[i][0]) / 2);
+  const cost = (y: number) => Math.abs(y - sy) + Math.abs(y - ty);
+  return Math.round(candidates.reduce((best, y) => (cost(y) < cost(best) ? y : best)));
+}
+
+/**
+ * SVG path through orthogonal waypoints with rounded corners. Repeated and
+ * collinear points are dropped; corner radii shrink to fit short segments.
+ */
+export function orthogonalPath(points: readonly Point[], radius = 10): string {
+  const pts: Point[] = [];
+  for (const p of points) {
+    const last = pts[pts.length - 1];
+    if (last && last.x === p.x && last.y === p.y) continue;
+    const prev = pts[pts.length - 2];
+    if (last && prev && ((prev.x === last.x && last.x === p.x) || (prev.y === last.y && last.y === p.y))) {
+      pts[pts.length - 1] = p;
+      continue;
+    }
+    pts.push(p);
+  }
+  if (pts.length === 0) return "";
+  let d = `M ${pts[0].x} ${pts[0].y}`;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const [a, b, c] = [pts[i - 1], pts[i], pts[i + 1]];
+    const lenIn = Math.hypot(b.x - a.x, b.y - a.y);
+    const lenOut = Math.hypot(c.x - b.x, c.y - b.y);
+    const r = Math.min(radius, lenIn / 2, lenOut / 2);
+    const inX = b.x - (r * (b.x - a.x)) / (lenIn || 1);
+    const inY = b.y - (r * (b.y - a.y)) / (lenIn || 1);
+    const outX = b.x + (r * (c.x - b.x)) / (lenOut || 1);
+    const outY = b.y + (r * (c.y - b.y)) / (lenOut || 1);
+    d += ` L ${inX} ${inY} Q ${b.x} ${b.y} ${outX} ${outY}`;
+  }
+  const end = pts[pts.length - 1];
+  return `${d} L ${end.x} ${end.y}`;
 }
 
 interface LaneSeg {

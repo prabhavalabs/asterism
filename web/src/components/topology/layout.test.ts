@@ -23,6 +23,11 @@ import {
   estimateLabelWidth,
   groupTargetLabels,
   laneCrossings,
+  columnLaneCounts,
+  detourSpanningEdges,
+  fitLabelTitle,
+  labelRoom,
+  orthogonalPath,
   routeWorkloadEdges,
   workloadColumnGaps,
   type EdgeLabelText,
@@ -405,5 +410,129 @@ describe("edge label routing", () => {
       () => WORKLOAD_NODE.height,
     );
     expect(fan.get("far")!.laneX).toBeLessThan(fan.get("near")!.laneX!);
+  });
+});
+
+describe("labels that do not fit their gap", () => {
+  const text = (title: string): EdgeLabelText => ({ title, loadBalanced: false });
+
+  it("keeps a label that fits", () => {
+    expect(fitLabelTitle(text("pg :5432"), 1, 200)).toBe("pg :5432");
+  });
+
+  it("shortens the middle of a long domain and keeps its port", () => {
+    const fitted = fitLabelTitle(text("admin.lankanewspaper.prabhavalabs.com :18174"), 1, 200);
+    expect(fitted).toMatch(/^admin\.lan.*….*\.com :18174$/);
+    expect(estimateLabelWidth(text(fitted))).toBeLessThanOrEqual(200);
+  });
+
+  it("leaves room for the merge count", () => {
+    const fitted = fitLabelTitle(text("lankanewspaper.prabhavalabs.com :18173"), 3, 180);
+    expect(estimateLabelWidth(text(fitted), 3)).toBeLessThanOrEqual(180);
+  });
+
+  it("measures the room left of the target after the gap's lanes", () => {
+    expect(labelRoom(280, 1)).toBe(280 - LANE_START - 12 - LABEL_TARGET_CLEARANCE);
+    expect(labelRoom(280, 3)).toBe(280 - LANE_START - 2 * LANE_SPACING - 12 - LABEL_TARGET_CLEARANCE);
+  });
+
+  it("labels in a built graph never reach back past their gap", () => {
+    const long = "admin.lankanewspaper.prabhavalabs.com";
+    const g = create(GraphSchema, {
+      projects: [project("edge", [WorkloadRole.PROXY]), project("site", [WorkloadRole.APP])],
+      nodes: [
+        create(TopologyNodeSchema, { id: "edge/w0", projectId: "edge", role: WorkloadRole.PROXY, label: "nginx" }),
+        create(TopologyNodeSchema, { id: "site/w0", projectId: "site", role: WorkloadRole.APP, label: "web" }),
+      ],
+      edges: [
+        create(TopologyEdgeSchema, {
+          id: "in",
+          sourceId: "edge/w0",
+          targetId: "site/w0",
+          edgeKind: EdgeKind.INGRESS,
+          source: EdgeSource.PROXY,
+          label: `${long} :18174`,
+        }),
+      ],
+    });
+    const built = buildProjectGraph(g, "site", "isometric", undefined, () => {}, false);
+    const edge = built.edges[0];
+    const proxy = built.nodes.find((n) => n.id === "edge/w0")!;
+    const web = built.nodes.find((n) => n.id === "site/w0")!;
+    const gap = web.position.x - (proxy.position.x + WORKLOAD_NODE.width);
+    expect(edge.data?.fullLabel).toBe(`${long} :18174`);
+    const width = estimateLabelWidth(text(edge.data!.label!));
+    expect(width + LABEL_TARGET_CLEARANCE).toBeLessThanOrEqual(gap - LANE_START);
+  });
+});
+
+describe("edges that skip columns", () => {
+  const text = (title: string): EdgeLabelText => ({ title, loadBalanced: false });
+  // proxy (col 0) → api (col 2) past web (col 1), whose card sits on the line.
+  const edges: RoutableEdge[] = [
+    { id: "p-web", sourceId: "proxy", targetId: "web", text: text("web :80") },
+    { id: "p-api", sourceId: "proxy", targetId: "api", text: text("api :8080") },
+    { id: "web-api", sourceId: "web", targetId: "api", text: text("http") },
+  ];
+  const rank = new Map([
+    ["proxy", 0],
+    ["web", 1],
+    ["api", 2],
+  ]);
+  const W = WORKLOAD_NODE.width;
+  const H = WORKLOAD_NODE.height;
+
+  function route(boxes: Record<string, { x: number; y: number }>) {
+    const handle = (id: string, side: "in" | "out"): Point => ({
+      x: side === "out" ? boxes[id].x + W : boxes[id].x,
+      y: boxes[id].y + H / 2,
+    });
+    const routes = routeWorkloadEdges(edges, rank, handle, () => H);
+    detourSpanningEdges(edges, rank, routes, handle, (id) => (boxes[id] ? { ...boxes[id], width: W, height: H } : undefined));
+    return routes;
+  }
+
+  it("reserves an entry lane in the target's gap", () => {
+    expect(columnLaneCounts(edges, rank)).toEqual([2, 2]);
+  });
+
+  it("leaves an edge alone when nothing sits on its line", () => {
+    const routes = route({ proxy: { x: 0, y: 0 }, web: { x: 400, y: 400 }, api: { x: 800, y: 0 } });
+    expect(routes.get("p-api")).toMatchObject({ laneX: expect.any(Number) });
+    expect(routes.get("p-api")!.channelY).toBeUndefined();
+  });
+
+  it("runs along a clear source height and enters by the target's gap", () => {
+    // web blocks the target height but not the source height.
+    const routes = route({ proxy: { x: 0, y: 300 }, web: { x: 400, y: 0 }, api: { x: 800, y: 0 } });
+    const r = routes.get("p-api")!;
+    expect(r.channelY).toBeUndefined();
+    // The vertical run sits in the gap after web, past web's own lane.
+    expect(400 + W + r.laneX!).toBeGreaterThan(400 + W);
+    expect(r.laneX! + W).toBe(400 + W + LANE_START + LANE_SPACING);
+  });
+
+  it("detours through a clear height when both ends are blocked", () => {
+    const routes = route({ proxy: { x: 0, y: 0 }, web: { x: 400, y: 0 }, api: { x: 800, y: 0 } });
+    const r = routes.get("p-api")!;
+    expect(r.channelY).toBeDefined();
+    // Above or below web's card, never through it.
+    expect(r.channelY! < 0 || r.channelY! > H).toBe(true);
+    expect(r.entryLaneX).toBe(LANE_START + LANE_SPACING - (800 - (400 + W)));
+  });
+});
+
+describe("orthogonalPath", () => {
+  it("rounds corners and drops collinear points", () => {
+    const d = orthogonalPath(
+      [
+        { x: 0, y: 0 },
+        { x: 50, y: 0 },
+        { x: 100, y: 0 },
+        { x: 100, y: 100 },
+      ],
+      10,
+    );
+    expect(d).toBe("M 0 0 L 90 0 Q 100 0 100 10 L 100 100");
   });
 });

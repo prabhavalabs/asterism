@@ -753,3 +753,25 @@
     translate: none !important;
   }
 }
+
+/* Development layout audit (lib/layoutAudit.ts): a card ending with a band of
+   empty space is outlined and labelled with the size of the gap. The
+   attribute is only ever set by the dev-only audit. */
+[data-layout-dead-space] {
+  outline: 2px dashed var(--status-critical);
+  outline-offset: 2px;
+  position: relative;
+}
+
+[data-layout-dead-space]::after {
+  content: "dead space " attr(data-layout-dead-space) "px";
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--status-critical-surface);
+  color: var(--status-critical);
+  font: 500 11px/1.4 var(--font-mono, monospace);
+  pointer-events: none;
+}

@@ -59,6 +59,12 @@ interface PortalCanvasProps {
   title?: string;
   /** Show the role and edge legend under the canvas initially (default true). */
   defaultLegendOpen?: boolean;
+  /**
+   * Lowest zoom the automatic fit may use (default 0.75, where text stays
+   * readable). A single project's map lowers it so the whole diagram is in
+   * view; users can still zoom in.
+   */
+  fitMinZoom?: number;
   className?: string;
 }
 
@@ -76,7 +82,9 @@ const edgeTypes: EdgeTypes = {
 const FIT_MIN_ZOOM = 0.75;
 const FIT_MAX_ZOOM = 1;
 const FIT_PADDING = 24;
-const fitViewOptions: FitViewOptions = { padding: 0.08, minZoom: FIT_MIN_ZOOM, maxZoom: FIT_MAX_ZOOM };
+function fitViewOptionsFor(minZoom: number): FitViewOptions {
+  return { padding: 0.08, minZoom, maxZoom: FIT_MAX_ZOOM };
+}
 
 const CATEGORY_ORDER = ["infra", "production", "staging"];
 
@@ -127,10 +135,12 @@ export function PortalCanvas({
   heightClassName = "h-[560px]",
   title,
   defaultLegendOpen = true,
+  fitMinZoom = FIT_MIN_ZOOM,
   className,
 }: PortalCanvasProps) {
   const isMobile = useIsMobile();
   const isLarge = useIsLargeScreen();
+  const fitOptions = useMemo(() => fitViewOptionsFor(fitMinZoom), [fitMinZoom]);
   const reducedMotion = usePrefersReducedMotion();
 
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -396,8 +406,8 @@ export function PortalCanvas({
                 edgeTypes={edgeTypes}
                 nodesDraggable
                 nodesConnectable={false}
-                fitViewOptions={fitViewOptions}
-                minZoom={0.6}
+                fitViewOptions={fitOptions}
+                minZoom={Math.min(0.6, fitMinZoom)}
                 maxZoom={1.75}
                 proOptions={{ hideAttribution: true }}
                 aria-label={`${heading} diagram`}
@@ -409,9 +419,9 @@ export function PortalCanvas({
                     onMeasured={(heights, signature) => setMeasured({ key: layoutKey, heights, signature })}
                   />
                 )}
-                <ViewportFitter fitKey={`${flowKey}:${layoutRevision}`} animate={!reducedMotion} />
+                <ViewportFitter fitKey={`${flowKey}:${layoutRevision}`} animate={!reducedMotion} minZoom={fitMinZoom} />
                 <Background variant={BackgroundVariant.Dots} gap={20} size={1.2} color="var(--iso-grid-dot)" />
-                <Controls showInteractive={false} fitViewOptions={fitViewOptions} orientation="horizontal" />
+                <Controls showInteractive={false} fitViewOptions={fitOptions} orientation="horizontal" />
                 {showMiniMap && (
                   <MiniMap
                     pannable
@@ -463,10 +473,10 @@ function IconAction({
 
 /**
  * Fits the graph on load, on layout changes and when the canvas is resized
- * (fullscreen), but never below FIT_MIN_ZOOM: wider graphs start anchored at
+ * (fullscreen), but never below `minZoom`: wider graphs start anchored at
  * the top-left (ingress side) and the user pans to the rest.
  */
-function ViewportFitter({ fitKey, animate }: { fitKey: string; animate: boolean }) {
+function ViewportFitter({ fitKey, animate, minZoom }: { fitKey: string; animate: boolean; minZoom: number }) {
   const rf = useReactFlow();
   const initialized = useNodesInitialized();
   const width = useStore((s) => s.width);
@@ -489,7 +499,7 @@ function ViewportFitter({ fitKey, animate }: { fitKey: string; animate: boolean 
       const availH = Math.max(1, height - FIT_PADDING * 2);
       const zoom = Math.min(
         FIT_MAX_ZOOM,
-        Math.max(FIT_MIN_ZOOM, Math.min(availW / bounds.width, availH / bounds.height)),
+        Math.max(minZoom, Math.min(availW / bounds.width, availH / bounds.height)),
       );
       const contentW = bounds.width * zoom;
       const contentH = bounds.height * zoom;
@@ -498,7 +508,7 @@ function ViewportFitter({ fitKey, animate }: { fitKey: string; animate: boolean 
       void rf.setViewport({ x, y, zoom }, { duration: animate && !isFirst ? 200 : 0 });
     });
     return () => cancelAnimationFrame(frame);
-  }, [initialized, width, height, fitKey, rf, animate]);
+  }, [initialized, width, height, fitKey, rf, animate, minZoom]);
 
   return null;
 }

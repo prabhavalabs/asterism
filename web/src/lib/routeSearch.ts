@@ -108,14 +108,20 @@ export function validateContainerDetailSearch(search: Record<string, unknown>): 
 
 // --- /projects --------------------------------------------------------------
 
-/** Project cards (`/projects?category=production&q=shop&order=cpu%20desc&page=2`), paged by ListProjects. */
+export const PROJECTS_VIEWS = ["grid", "list"] as const;
+export type ProjectsView = (typeof PROJECTS_VIEWS)[number];
+
+/**
+ * Projects (`/projects?category=production&q=shop&order=cpu%20desc&page=2&view=list`),
+ * paged by ListProjects, shown as cards or as a table.
+ */
 export const PROJECTS_LIST = {
   defaultOrder: "memory desc",
   defaultPageSize: 12,
   pageSizeOptions: [12, 24, 48],
   orders: orderValues(["name", "category", "memory", "cpu", "workloads", "health"]),
-  filters: { category: { default: "all" } },
-} as const satisfies PagedSearchConfig<"category">;
+  filters: { category: { default: "all" }, view: { default: "grid", values: PROJECTS_VIEWS } },
+} as const satisfies PagedSearchConfig<"category" | "view">;
 
 export function validateProjectsSearch(search: Record<string, unknown>): Record<string, string | number> {
   return validatePagedSearch(search, PROJECTS_LIST);
@@ -128,8 +134,21 @@ export const PROJECT_SERVICES_LIST = {
   orders: orderValues(["name", "role", "state", "cpu", "memory", "restarts"]),
 } as const satisfies PagedSearchConfig;
 
-export function validateProjectDetailSearch(search: Record<string, unknown>): Record<string, string | number> {
-  return validatePagedSearch(search, PROJECT_SERVICES_LIST);
+/** Project detail tabs (`/projects/shop?view=routing`); the architecture map is the default. */
+export const PROJECT_VIEWS = ["architecture", "services", "routing"] as const;
+export type ProjectView = (typeof PROJECT_VIEWS)[number];
+export const PROJECT_VIEW_LABELS: Record<ProjectView, string> = {
+  architecture: "Architecture",
+  services: "Services",
+  routing: "Domains & routing",
+};
+
+export type ProjectDetailSearch = { view?: Exclude<ProjectView, "architecture"> } & Record<string, string | number | undefined>;
+
+export function validateProjectDetailSearch(search: Record<string, unknown>): ProjectDetailSearch {
+  const view = oneOf(PROJECT_VIEWS, search.view);
+  const paged = validatePagedSearch(search, PROJECT_SERVICES_LIST);
+  return view && view !== "architecture" ? { view, ...paged } : paged;
 }
 
 // --- /ports -----------------------------------------------------------------

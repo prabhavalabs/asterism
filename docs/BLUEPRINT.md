@@ -1025,8 +1025,9 @@ actionable "daemon not reachable" error.
                           (with 2D Constellation toggle), project tiles, memory allocation, recent events
 /topology                 The same PortalCanvas full width and window height (`?view=constellation`,
                           `?project=<name>` focuses one project; back/forward step between levels)
-/projects                 Categorized project grid with memory & CPU cost breakdown
-/projects/$projectId      Project detail: isometric mini-map, services, DB links, live charts, events
+/projects                 Categorized projects as a card grid or a table (?view=list) with memory & CPU cost
+/projects/$projectId      Project detail: KPI tiles, then tabs (?view=): architecture map filling the window,
+                          services, domains & routing table
 /containers               Docker containers (state/project filters, search, sortable table grouped by
                           project, live CPU/memory sparklines, row actions) plus Images, Volumes,
                           Networks, and Disk usage tabs (`?tab=images|volumes|networks|disk`)
@@ -1152,7 +1153,10 @@ web/src/
   - **Edges & Load Balancing:** crisp isometric/orthogonal connector paths with travelling
     pulses when traffic flows; load-balanced upstreams fan out visibly from the proxy block
     with weight/replica badges; inferred static edges are dashed and muted; database links use
-    a distinct subtle accent hue.
+    a distinct subtle accent hue. Edges never pass under a node: an edge that skips columns
+    runs along a clear height or detours through a row gap and enters the target column by its
+    own lane; edge labels stay inside the gap before their target and are shortened in the
+    middle (full text on hover) when the gap is capped.
   - Clicking any block opens a **slide-over inspector drawer** with live uPlot mini-charts,
     open ports, connected databases/upstreams, recent events, live logs, and (when enabled)
     audited actions.
@@ -1185,6 +1189,14 @@ web/src/
   `font-variant-numeric: tabular-nums` everywhere values update. No visible text below 12px.
 - **Charts:** 1.5 px lines, vertical gradient fills fading to 0 opacity, subtle dotted gridlines
   (6% opacity), synchronized crosshairs across charts on a page (`uPlot` `cursor.sync`).
+- **Layout: no dead space.** Columns and cards end level, and no card ends in a band of empty
+  space. Stretching a short card to its row only moves the gap inside it, so the layout follows
+  the shape of the content: fixed-shape cards (stat tiles, property grids, charts) may share a
+  row in `CardGrid`; a list whose length comes from data gets the full width (or its own tab)
+  and flows its items inside the card (responsive grid or CSS columns); a feed beside a
+  fixed-shape card wraps its body in `CardFill`, taking its height from the neighbour and
+  scrolling. In development, `lib/layoutAudit.ts` outlines any card that ends with more than
+  48px of empty space and logs it; empty and error states are exempt.
 - **Motion & Accessibility:** 150–250 ms ease-out transitions, full `prefers-reduced-motion`
   support, WCAG AA contrast in both dark and light themes, keyboard navigation across topology
   blocks, and an accessible table view for ports and charts.
@@ -1519,3 +1531,5 @@ GoReleaser, demo media, public release.
 | D35 | SQLite (`modernc.org/sqlite`) at `<data_dir>/asterism.db` with forward-only migrations and protobuf blobs per row, started for alerting ahead of the M4 metric tiers; secrets sealed with AES-256-GCM under `<data_dir>/secret.key` | Pure Go keeps cross-compilation; blobs avoid a migration per field; a key file next to the database is simple to back up and restore with it, and keeps secrets out of plaintext dumps and backups of the database alone | Multi-user accounts or secret rotation need a KMS or per-secret keys |
 | D36 | Notification channels Slack, signed webhook (`asterism.notification.v1`), SMTP, Web Push (`webpush-go`, VAPID in the data dir), Discord and Telegram; settings writes only from an admin browser session; write-only secrets; SSRF guard at dial time with `allow_private_targets` as the only escape hatch | These cover team chat, automation, email and phones without third-party relays; admin-session-only writes stop a leaked API token from redirecting alerts or exfiltrating data; dial-time checks defeat DNS rebinding | Operators need token-driven configuration (infrastructure as code), or a channel type that cannot work over plain HTTPS |
 | D37 | Browser sessions last 30 days idle with sliding renewal and persist in SQLite as SHA-256 token digests bound to an Argon2id credential fingerprint | A 24 h in-memory session signed the admin out on every restart and every day, which pushed people to reuse weak passwords or keep the tab open; digests mean a copied database cannot be replayed, and the fingerprint revokes all sessions when the password changes | Multi-user accounts, or a requirement for an absolute session lifetime or per-session revocation UI |
+| D38 | Card layouts follow content shape instead of stretching cells: data-driven lists never share a row with another list (full width, a tab, or items flowing inside one card), feeds beside fixed-shape cards follow the row height (`CardFill`), and a development-only audit flags any card ending in more than 48px of empty space. The project detail page splits into URL-addressable tabs (architecture, services, domains & routing) with the map filling the window at full page width | Stretching cells in `CardGrid` (#4) moved the gap inside the shorter card, e.g. 660px of blank Services card beside a long routes list; tabs give the diagram the whole window and stop two unbounded lists from competing for one row; a development-time audit catches the pattern before review | A layout needs two independent, unbounded lists side by side for comparison |
+| D39 | Public URLs come from ingress routes on the client: every container whose workload id is an upstream of a route lists that route's openable hostnames (https when the route terminates TLS, catch-alls, IPs and regex paths dropped) in its row menu, a row globe button and an "Open site" button on the detail page | The hub already parses every route with its upstream workloads, so no new RPC or proto field is needed and one cached `ListIngress` listing serves a whole table | Routes stop carrying upstream workload ids, or public URLs need data the hub does not parse (e.g. a CDN in front of the proxy) |

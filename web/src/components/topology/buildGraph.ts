@@ -24,6 +24,10 @@ import {
   rankNodes,
   routeWorkloadEdges,
   workloadColumnGaps,
+  columnLaneCounts,
+  detourSpanningEdges,
+  fitLabelTitle,
+  labelRoom,
   type LabelBox,
   type Point,
   type RoutableEdge,
@@ -260,6 +264,19 @@ export function buildProjectGraph(
     return { x: side === "out" ? p.x + WORKLOAD_NODE.width : p.x, y: p.y + nodeHeight(id) / 2 };
   };
   const routes = routeWorkloadEdges(routable, rank, handle, nodeHeight);
+  detourSpanningEdges(routable, rank, routes, handle, (id) => {
+    const p = positions.get(id);
+    return p ? { x: p.x, y: p.y, width: WORKLOAD_NODE.width, height: nodeHeight(id) } : undefined;
+  });
+
+  // Target-end labels stay inside the gap before their target; a label wider
+  // than the (capped) gap is shortened rather than drawn over the nodes.
+  const lanes = columnLaneCounts(routable, rank);
+  const fittedTitle = (e: RoutableEdge, count: number): string => {
+    const gapIndex = (rank.get(e.targetId) ?? 0) - 1;
+    if (gapIndex < 0 || gapIndex >= gaps.length) return e.text.title;
+    return fitLabelTitle(e.text, count, labelRoom(gaps[gapIndex], lanes[gapIndex]));
+  };
 
   // Backward edges (cycles) keep a mid-path label with collision avoidance.
   const boxes: LabelBox[] = [];
@@ -275,13 +292,16 @@ export function buildProjectGraph(
   const flowEdges: TrafficFlowEdge[] = edges.map((e, i) => {
     const text = routable[i].text;
     const route = routes.get(e.id);
+    const atTarget = route?.laneX !== undefined || route?.channelY !== undefined;
+    const label = atTarget ? fittedTitle(routable[i], route?.labelCount ?? 1) : text.title;
     return {
       id: e.id,
       source: e.sourceId,
       target: e.targetId,
       type: "trafficEdge",
       data: {
-        label: text.title,
+        label,
+        fullLabel: label !== text.title ? text.title : undefined,
         labelCount: route?.labelCount ?? 1,
         detail: text.detail,
         loadBalanced: text.loadBalanced,
@@ -293,8 +313,10 @@ export function buildProjectGraph(
         animated,
         pathStyle: "orthogonal",
         laneX: route?.laneX,
+        channelY: route?.channelY,
+        entryLaneX: route?.entryLaneX,
         targetOffsetY: route?.targetOffsetY ?? 0,
-        labelAnchor: route?.laneX !== undefined ? "target" : "center",
+        labelAnchor: atTarget ? "target" : "center",
         labelOffsetY: labelOffsets.get(e.id) ?? 0,
         columnGap: gaps[rank.get(e.sourceId) ?? 0] ?? WORKLOAD_COL_GAP,
       } satisfies TrafficEdgeData,
