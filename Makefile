@@ -1,5 +1,9 @@
 .PHONY: gen dev build test lint clean
 
+# Release version: the nearest v* tag (e.g. v0.1.0, or v0.1.0-3-gabc1234 between
+# tags), with -dirty for uncommitted changes. Override with VERSION=v0.2.0.
+VERSION ?= $(shell git describe --tags --match 'v*' --always --dirty 2>/dev/null || echo dev)
+
 gen:
 	buf generate
 
@@ -17,7 +21,7 @@ build-web:
 
 build: build-web
 	mkdir -p bin
-	go build -tags embed_web -trimpath -ldflags "-s -w" -o ./bin/asterism ./cmd/asterism
+	go build -tags embed_web -trimpath -ldflags "-s -w -X main.version=$(VERSION)" -o ./bin/asterism ./cmd/asterism
 
 test:
 	go test -race ./...
@@ -35,7 +39,7 @@ clean:
 .PHONY: agent agent-image agent-image-size agent-it-images e2e-agent agent-footprint
 
 AGENT_OUT ?= bin
-AGENT_VERSION ?= dev
+AGENT_VERSION ?= $(VERSION)
 AGENT_IMAGE ?= asterism-agent:dev
 AGENT_MAX_IMAGE_BYTES ?= 12000000
 MINUTES ?= 5

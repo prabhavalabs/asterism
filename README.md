@@ -407,6 +407,9 @@ Binary and image size are CI gates; the rest is measured with `make agent-footpr
 
 ## Roadmap
 
+Releases and their changes are listed in [`CHANGELOG.md`](CHANGELOG.md); the current release is
+[v0.1.0](https://github.com/prabhavalabs/asterism/releases/tag/v0.1.0).
+
 | Milestone | Scope | Status |
 |---|---|---|
 | M0–M2 | Contracts, embedded SPA, host and Docker inventory, projects, ports, ingress discovery, isometric portal, guarded container actions, server-side pagination, `asterism-agent` | Done |

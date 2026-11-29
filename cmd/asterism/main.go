@@ -21,7 +21,9 @@ import (
 	"github.com/prabhavalabs/asterism/internal/config"
 )
 
-const version = "0.1.0-dev"
+// Set at build time with -ldflags "-X main.version=v0.1.0" (make build uses
+// git describe); a plain go build reports "dev".
+var version = "dev"
 
 func main() {
 	rootCmd := &cobra.Command{

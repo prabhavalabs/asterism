@@ -1334,6 +1334,11 @@ asterism/
   paths and `/mcp` to the Go server.
 - `make build`: `buf generate` → `pnpm build` → `go build -trimpath -ldflags "-s -w"` with
   `web/dist` embedded. Target binary size `< 30 MB`.
+- Versioning: Semantic Versioning with `v`-prefixed git tags (`v0.1.0`). `make build` stamps
+  the hub and agent with `git describe` (`-X main.version`), so a build between tags reads
+  `v0.1.0-3-gabc1234`. Every release has a `CHANGELOG.md` entry (Keep a Changelog) and a
+  GitHub release with the same notes. While the major version is 0, minor releases may change
+  configuration or APIs; the changelog calls such changes out.
 - Release with GoReleaser: `linux/amd64` + `linux/arm64` tarballs, `.deb`/`.rpm`, multi-arch
   container image, checksums, and `cosign` signatures.
 - **Install methods:**
@@ -1533,3 +1538,4 @@ GoReleaser, demo media, public release.
 | D37 | Browser sessions last 30 days idle with sliding renewal and persist in SQLite as SHA-256 token digests bound to an Argon2id credential fingerprint | A 24 h in-memory session signed the admin out on every restart and every day, which pushed people to reuse weak passwords or keep the tab open; digests mean a copied database cannot be replayed, and the fingerprint revokes all sessions when the password changes | Multi-user accounts, or a requirement for an absolute session lifetime or per-session revocation UI |
 | D38 | Card layouts follow content shape instead of stretching cells: data-driven lists never share a row with another list (full width, a tab, or items flowing inside one card), feeds beside fixed-shape cards follow the row height (`CardFill`), and a development-only audit flags any card ending in more than 48px of empty space. The project detail page splits into URL-addressable tabs (architecture, services, domains & routing) with the map filling the window at full page width | Stretching cells in `CardGrid` (#4) moved the gap inside the shorter card, e.g. 660px of blank Services card beside a long routes list; tabs give the diagram the whole window and stop two unbounded lists from competing for one row; a development-time audit catches the pattern before review | A layout needs two independent, unbounded lists side by side for comparison |
 | D39 | Public URLs come from ingress routes on the client: every container whose workload id is an upstream of a route lists that route's openable hostnames (https when the route terminates TLS, catch-alls, IPs and regex paths dropped) in its row menu, a row globe button and an "Open site" button on the detail page | The hub already parses every route with its upstream workloads, so no new RPC or proto field is needed and one cached `ListIngress` listing serves a whole table | Routes stop carrying upstream workload ids, or public URLs need data the hub does not parse (e.g. a CDN in front of the proxy) |
+| D40 | Releases follow SemVer with `v`-prefixed git tags, a Keep a Changelog `CHANGELOG.md` and matching GitHub releases; binaries take their version from `git describe` at build time instead of a constant | One source of truth for the version (the tag), builds between tags are traceable to a commit, and users see what changed per release | Release packaging moves to GoReleaser (M6), which then owns tagging and artifacts |
