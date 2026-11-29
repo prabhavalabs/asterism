@@ -1,8 +1,6 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo-dark.svg">
-    <img src="docs/brand/logo-light.svg" alt="Asterism" height="56">
-  </picture>
+  <img src="docs/brand/logo-light.svg#gh-light-mode-only" alt="Asterism" height="56">
+  <img src="docs/brand/logo-dark.svg#gh-dark-mode-only" alt="Asterism" height="56">
 </p>
 
 <p align="center">
@@ -18,14 +16,13 @@
 </p>
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/topology-dark.png">
-    <img src="docs/screenshots/topology-light.png" alt="Asterism topology map: ten projects grouped by category, each card showing roles, RAM, CPU and its public domain, with ingress links fanning out from the edge gateway" width="100%">
-  </picture>
+  <img src="docs/media/screenshots/mockup/light/07-project-architecture.jpg#gh-light-mode-only" alt="Asterism project architecture map: nginx routing two domains to a web app, an admin app and an API, a worker, and shared Postgres and Garage storage, each block with live RAM and CPU" width="100%">
+  <img src="docs/media/screenshots/mockup/dark/07-project-architecture.jpg#gh-dark-mode-only" alt="Asterism project architecture map: nginx routing two domains to a web app, an admin app and an API, a worker, and shared Postgres and Garage storage, each block with live RAM and CPU" width="100%">
 </p>
 
-> Screenshots in this README come from the built-in `showcase` mode: every project, domain and
-> image is fictional, and no real server data is shown.
+> Screenshots use mock data modelled on a real deployment: every project, domain, host and
+> image name is fictional, and no real server data is shown. The full set, in both themes and
+> in social sizes, is in [`docs/media/screenshots`](docs/media/screenshots/).
 
 ## Why Asterism
 
@@ -58,46 +55,36 @@ memory and CPU, which ports are really public, and how traffic reaches it.
 <table>
   <tr>
     <td width="50%">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dashboard-dark.png">
-        <img src="docs/screenshots/dashboard-light.png" alt="Overview dashboard with host CPU, memory, public ports, project health and a live CPU chart">
-      </picture>
+      <img src="docs/media/screenshots/mockup/light/01-dashboard.jpg#gh-light-mode-only" alt="Overview dashboard with host CPU, memory, public ports, project health, live host telemetry and the VPS architecture map">
+      <img src="docs/media/screenshots/mockup/dark/01-dashboard.jpg#gh-dark-mode-only" alt="Overview dashboard with host CPU, memory, public ports, project health, live host telemetry and the VPS architecture map">
       <p><strong>Overview.</strong> Host CPU and memory, public ports, project health and live
       host telemetry at 1 s resolution.</p>
     </td>
     <td width="50%">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/project-dark.png">
-        <img src="docs/screenshots/project-light.png" alt="Project diagram for nova-core: nginx load-balancing two API replicas, a worker, Postgres, a Valkey cache and a failed nightly backup">
-      </picture>
-      <p><strong>Project diagram.</strong> One project's services by role: the proxy, its
-      load-balancing strategy, replicas, databases and caches, each with live RAM and CPU.</p>
+      <img src="docs/media/screenshots/mockup/light/02-topology.jpg#gh-light-mode-only" alt="Topology map of every project on the VPS, grouped by category with roles, RAM, CPU and public domains, and ingress links from the edge gateway">
+      <img src="docs/media/screenshots/mockup/dark/02-topology.jpg#gh-dark-mode-only" alt="Topology map of every project on the VPS, grouped by category with roles, RAM, CPU and public domains, and ingress links from the edge gateway">
+      <p><strong>Topology map.</strong> Every project on the VPS in isometric or constellation
+      view, with roles, live RAM and CPU, public domains and ingress links.</p>
     </td>
   </tr>
   <tr>
     <td width="50%">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/containers-dark.png">
-        <img src="docs/screenshots/containers-light.png" alt="Containers table grouped by project with state, health, CPU and memory sparklines, ports, uptime and restarts">
-      </picture>
+      <img src="docs/media/screenshots/mockup/light/11-containers.jpg#gh-light-mode-only" alt="Containers table grouped by project with state, health, CPU and memory sparklines, ports, uptime and restarts">
+      <img src="docs/media/screenshots/mockup/dark/11-containers.jpg#gh-dark-mode-only" alt="Containers table grouped by project with state, health, CPU and memory sparklines, ports, uptime and restarts">
       <p><strong>Containers.</strong> Grouped by project with health, sparklines, ports and
       restarts; tabs for images, volumes, networks and disk usage.</p>
     </td>
     <td width="50%">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/ingress-dark.png">
-        <img src="docs/screenshots/ingress-light.png" alt="Ingress and domains table listing hostnames, proxy, listen port, load-balancing strategy and upstream health">
-      </picture>
+      <img src="docs/media/screenshots/mockup/light/21-ingress.jpg#gh-light-mode-only" alt="Ingress and domains table listing hostnames, proxy, listen port, load-balancing strategy and upstream health">
+      <img src="docs/media/screenshots/mockup/dark/21-ingress.jpg#gh-dark-mode-only" alt="Ingress and domains table listing hostnames, proxy, listen port, load-balancing strategy and upstream health">
       <p><strong>Ingress &amp; domains.</strong> Every hostname, the proxy that serves it, its
       strategy and how many upstreams are up.</p>
     </td>
   </tr>
   <tr>
     <td width="50%">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/host-dark.png">
-        <img src="docs/screenshots/host-light.png" alt="Host vitals page with CPU, memory, disk and uptime cards and 15-minute charts for CPU, memory and network">
-      </picture>
+      <img src="docs/media/screenshots/mockup/light/27-host-vitals.jpg#gh-light-mode-only" alt="Host vitals page with CPU, memory, disk and uptime cards and 15-minute charts for CPU, memory and network">
+      <img src="docs/media/screenshots/mockup/dark/27-host-vitals.jpg#gh-dark-mode-only" alt="Host vitals page with CPU, memory, disk and uptime cards and 15-minute charts for CPU, memory and network">
       <p><strong>Host vitals.</strong> CPU, memory, root disk, uptime and network in and out.</p>
     </td>
     <td width="50%">
